@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIOS – min Claude-opsætning</title>
+<style>
+  :root {
+    --bg: #f3f6f8; --ink: #2b2420; --muted: #7a6e66; --line: #c9a48a;
+    --blob: #f1b562; --blob-edge: #d9862c; --glow: #cfe6f2; --accent: #b03a2e;
+    --panel: #ffffff; --chip: #fbeedc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1a19; --ink: #f4ece4; --muted: #b3a79c; --line: #6b5442;
+      --blob: #c98a3e; --blob-edge: #f0b066; --glow: #2c3a42; --accent: #ffb4a6;
+      --panel: #262321; --chip: #3a2f25;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--ink); height: 100vh; overflow: hidden; }
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center;
+           gap: 16px; padding: 16px 24px; z-index: 5; pointer-events: none; }
+  header .meta { color: var(--muted); font-size: 13px; pointer-events: auto; }
+  .search { margin-left: auto; position: relative; pointer-events: auto; }
+  .search input { width: 280px; padding: 9px 34px 9px 34px; border-radius: 10px;
+                  border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; }
+  .search input:focus { outline: 2px solid var(--blob-edge); }
+  .search .ico { position: absolute; left: 11px; top: 8px; color: var(--muted); }
+  .search kbd { position: absolute; right: 9px; top: 8px; font-size: 11px; color: var(--muted);
+                border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  #stage { position: absolute; inset: 0; }
+  svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  svg.links line { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 5 6; }
+  .node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column;
+          align-items: center; justify-content: center; text-align: center; cursor: pointer;
+          background: var(--blob); border: 4px solid var(--blob-edge);
+          box-shadow: 0 0 0 14px var(--glow), inset 0 0 0 7px rgba(255,255,255,.18);
+          transition: transform .18s ease, box-shadow .18s ease, opacity .2s; user-select: none;
+          animation: wobble 9s ease-in-out infinite alternate; }
+  .node:hover, .node.active { transform: translate(-50%, -50%) scale(1.06);
+          box-shadow: 0 0 0 18px var(--glow), inset 0 0 0 7px rgba(255,255,255,.25); }
+  .node.empty { filter: saturate(.35) brightness(1.08); }
+  .node.dim { filter: grayscale(.9) brightness(1.18) contrast(.6); }
+  .node .ic { width: 42px; height: 42px; border-radius: 50%; background: #fff; color: #2b2420;
+              display: grid; place-items: center; font-size: 20px; margin-bottom: 6px;
+              box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .node .t { font-weight: 700; font-size: 15px; color: #2b2420; }
+  .node .n { font-family: Georgia, serif; font-style: italic; font-weight: 700; color: var(--accent);
+             font-size: 18px; margin-top: 2px; }
+  @media (prefers-color-scheme: dark) { .node .t { color: #1c1a19; } .node .n { color: #6e1d14; } }
+  .node.small .ic { width: 28px; height: 28px; font-size: 14px; margin-bottom: 2px; }
+  .node.small .t { font-size: 12px; }
+  .node.small .n { font-size: 15px; }
+  .center .t { font-family: Georgia, serif; font-style: italic; font-size: 30px; }
+  .center .ic { color: var(--accent); font-size: 26px; }
+  @keyframes wobble {
+    0%   { border-radius: 48% 52% 45% 55% / 52% 46% 54% 48%; }
+    50%  { border-radius: 55% 45% 52% 48% / 45% 55% 47% 53%; }
+    100% { border-radius: 46% 54% 56% 44% / 54% 48% 52% 46%; }
+  }
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 92vw); background: var(--panel);
+          box-shadow: -8px 0 30px rgba(0,0,0,.12); transform: translateX(105%); transition: transform .25s ease;
+          z-index: 10; display: flex; flex-direction: column; }
+  aside.open { transform: none; }
+  aside .head { padding: 20px 22px 12px; border-bottom: 1px solid var(--chip); display: flex; align-items: center; gap: 10px; }
+  aside h2 { margin: 0; font-size: 20px; }
+  aside .count { color: var(--muted); font-size: 14px; }
+  aside .close { margin-left: auto; border: 0; background: var(--chip); color: var(--ink); border-radius: 8px;
+                 width: 32px; height: 32px; cursor: pointer; font-size: 16px; }
+  aside .list { overflow-y: auto; padding: 6px 22px 30px; }
+  .grp { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .it { padding: 9px 0; border-bottom: 1px solid var(--chip); }
+  .it b { font-size: 14px; }
+  .it .cat { font-size: 11px; background: var(--chip); border-radius: 4px; padding: 1px 6px; margin-left: 6px; color: var(--muted); }
+  .it p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .it code { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); word-break: break-all; }
+  .emptymsg { color: var(--muted); font-size: 14px; padding: 20px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="meta" id="meta"></div>
+  <label class="search"><span class="ico">⌕</span>
+    <input id="q" type="search" placeholder="Søg i alt" autocomplete="off"><kbd>/</kbd></label>
+</header>
+<div id="stage"><svg class="links" id="links"></svg></div>
+<aside id="panel">
+  <div class="head"><h2 id="ptitle"></h2><span class="count" id="pcount"></span>
+    <button class="close" id="pclose" aria-label="Luk">✕</button></div>
+  <div class="list" id="plist"></div>
+</aside>
+<script>
+const DATA = /*__DATA__*/null;
+const cats = DATA.categories;
+const total = cats.reduce((s, c) => s + c.items.length, 0);
+const $ = id => document.getElementById(id);
+$('meta').textContent = `Opdateret ${DATA.generated} · ${DATA.projects.length} projekter scannet`;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const stage = $('stage'), links = $('links');
+const nodes = [];
+
+function makeNode(cls, icon, title, count, size, delay) {
+  const el = document.createElement('div');
+  el.className = 'node ' + cls;
+  el.style.width = el.style.height = size + 'px';
+  el.style.animationDelay = (-delay) + 's';
+  el.innerHTML = `<div class="ic">${icon}</div><div class="t">${esc(title)}</div>` +
+                 (count === null ? '' : `<div class="n">${count}</div>`);
+  stage.appendChild(el);
+  return el;
+}
+
+const center = makeNode('center', '✺', 'AIOS', total, 190, 0);
+center.title = 'Alt samlet';
+center.onclick = () => openPanel(null);
+const maxN = Math.max(1, ...cats.map(c => c.items.length));
+cats.forEach((c, i) => {
+  const size = 110 + 90 * Math.sqrt(c.items.length / maxN);
+  const el = makeNode(c.items.length ? '' : 'empty', c.icon, c.title, c.items.length, size, i * 1.7);
+  el.onclick = () => openPanel(c);
+  nodes.push({ el, c, size });
+});
+
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  const cx = w / 2, cy = h / 2 + 28;
+  const big = Math.max(...nodes.map(n => n.size));
+  const rx = Math.max(200, Math.min(w / 2 - big / 2 - 30, 600));
+  const ry = Math.max(170, Math.min(h / 2 - big / 2 - 50, 340));
+  const pts = nodes.map((n, i) => {
+    const a = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+  // skaler boblerne ned, så naboer ikke rører hinanden
+  let k = Math.min(1, (h - 120) / (2 * ry + big));
+  nodes.forEach((n, i) => {
+    const j = (i + 1) % nodes.length, m = nodes[j];
+    const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+    k = Math.min(k, (d - 40) / ((n.size + m.size) / 2 + 28));
+  });
+  const cs = Math.min(190, Math.min(rx, ry) * 0.7);
+  center.style.width = center.style.height = cs + 'px';
+  center.style.left = cx + 'px'; center.style.top = cy + 'px';
+  links.innerHTML = '';
+  nodes.forEach((n, i) => {
+    const [x, y] = pts[i], sz = Math.max(86, n.size * k);
+    n.el.style.width = n.el.style.height = sz + 'px';
+    n.el.classList.toggle('small', sz < 130);
+    n.el.style.left = x + 'px'; n.el.style.top = y + 'px';
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    ln.setAttribute('x1', cx); ln.setAttribute('y1', cy); ln.setAttribute('x2', x); ln.setAttribute('y2', y);
+    links.appendChild(ln);
+  });
+}
+addEventListener('resize', layout); layout();
+
+function itemHtml(it, catTitle) {
+  return `<div class="it"><b>${esc(it.name)}</b>${catTitle ? `<span class="cat">${esc(catTitle)}</span>` : ''}` +
+         (it.desc ? `<p>${esc(it.desc)}</p>` : '') +
+         (it.where ? `<code>${esc(it.where)}</code>` : '') + `</div>`;
+}
+
+function renderGroups(items) {
+  const groups = {};
+  items.forEach(it => (groups[it.group || ''] ||= []).push(it));
+  return Object.entries(groups).map(([g, its]) =>
+    (g ? `<div class="grp">${esc(g)} · ${its.length}</div>` : '') + its.map(it => itemHtml(it)).join('')).join('');
+}
+
+function openPanel(c) {
+  nodes.forEach(n => n.el.classList.toggle('active', n.c === c));
+  if (c) {
+    $('ptitle').textContent = c.title;
+    $('pcount').textContent = c.items.length;
+    $('plist').innerHTML = c.items.length ? renderGroups(c.items)
+      : '<div class="emptymsg">Intet fundet endnu.</div>';
+  } else {
+    $('ptitle').textContent = 'AIOS';
+    $('pcount').textContent = total + ' i alt';
+    $('plist').innerHTML = cats.map(c => `<div class="grp">${esc(c.title)} · ${c.items.length}</div>`).join('') +
+      `<div class="grp">Scannede projekter</div>` +
+      (DATA.projects.map(p => `<div class="it"><code>${esc(p)}</code></div>`).join('') || '<div class="emptymsg">Ingen</div>');
+  }
+  $('panel').classList.add('open');
+}
+
+function search(q) {
+  q = q.trim().toLowerCase();
+  if (!q) { nodes.forEach(n => n.el.classList.remove('dim')); $('panel').classList.remove('open'); return; }
+  const hits = [];
+  nodes.forEach(n => {
+    const its = n.c.items.filter(it => (it.name + ' ' + it.desc + ' ' + it.group + ' ' + it.where).toLowerCase().includes(q));
+    n.el.classList.toggle('dim', its.length === 0);
+    its.forEach(it => hits.push([it, n.c.title]));
+  });
+  $('ptitle').textContent = `“${q}”`;
+  $('pcount').textContent = hits.length + ' fund';
+  $('plist').innerHTML = hits.length ? hits.map(([it, t]) => itemHtml(it, t)).join('')
+    : '<div class="emptymsg">Ingen fund.</div>';
+  $('panel').classList.add('open');
+}
+
+$('q').addEventListener('input', e => search(e.target.value));
+$('pclose').onclick = () => { $('panel').classList.remove('open'); nodes.forEach(n => n.el.classList.remove('active')); };
+addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== $('q')) { e.preventDefault(); $('q').focus(); }
+  if (e.key === 'Escape') { $('q').value = ''; search(''); $('q').blur(); }
+});
+</script>
+</body>
+</html>
