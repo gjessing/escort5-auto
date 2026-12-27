@@ -19,7 +19,7 @@ assertRequiredEnv(['BILLBOARD_API_KEY', 'ANTHROPIC_API_KEY']);
 const SITE = process.env.SITE_URL || 'https://escort5.dk/';
 
 function apiUrl(sti) {
-  return new URL('/api/v1/topics' + sti, SITE);
+  return new URL('/api/ext/v1/topics' + sti, SITE);
 }
 
 function apiHeaders() {
