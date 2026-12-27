@@ -28,7 +28,7 @@ function apiHeaders() {
 
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, { ...options, headers: { ...apiHeaders(), ...(options.headers || {}) } });
-  if (!res.ok) throw new Error('Billboard API HTTP ' + res.status + ' ' + res.statusText + ' - ' + (await res.text().catch(() => '')).slice(0, 300));
+  if (!res.ok) throw new Error('Billboard API HTTP ' + res.status + ' ' + res.statusText + ' ved ' + url + ' - ' + (await res.text().catch(() => '')).slice(0, 300));
   return res.status === 204 ? null : res.json();
 }
 
